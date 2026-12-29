@@ -88,13 +88,16 @@ const Voice={tts:null,sys:null,speaking:false,onstate(){}};
 const sysVoice=()=>{try{return speechSynthesis.getVoices().find(v=>/^fr/i.test(v.lang))}catch{}};
 try{speechSynthesis.onvoiceschanged=()=>Voice.sys=sysVoice();Voice.sys=sysVoice()}catch{}
 Voice.can=()=>!Voice.off&&!!(Voice.tts||Voice.sys);
-Voice.stop=()=>{try{Voice.tts?.stop()}catch{}try{speechSynthesis.cancel()}catch{}};
+Voice.stop=()=>{if(Voice.clip){const a=Voice.clip;Voice.clip=null;a.pause()}try{Voice.tts?.stop()}catch{}try{speechSynthesis.cancel()}catch{}};
 // resolves once the words have been heard (or stopped); false when nothing could be said
 Voice.say=async(text,slow)=>{const rate=Math.max(.7,(P.profile.rate||.9)*(slow?.78:1));Voice.stop();
   if(Voice.off)return false;
   if(Voice.tts){try{await Voice.tts.speak(text.slice(0,2000),{language:'fr',rate});return true}catch(e){if(e?.code==='stopped')return true;if(e?.code==='not_granted'){Voice.off=true;return false}if(!Voice.sys)return false}}
   if(Voice.sys)return new Promise(done=>{const u=new SpeechSynthesisUtterance(text);u.voice=Voice.sys;u.lang=Voice.sys.lang;u.rate=rate;u.onend=u.onerror=()=>done(true);speechSynthesis.speak(u);setTimeout(()=>done(true),3000+text.length*130)});
   return false};
+
+/* a recording of a real speaker, or the French voice when it can't be played */
+Voice.play=async(url,text,slow)=>{Voice.stop();if(url){const a=Voice.clip=new Audio(url);a.playbackRate=slow?.7:1;try{await a.play();return true}catch(e){if(Voice.clip!==a)return true}}return Voice.say(text,slow)};
 
 /* ---- voice in: one listening session at a time ----
    Two engines: Claude dictation (every start needs a click) and the browser's speech recognition
