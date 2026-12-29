@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Cap France</title>
+<meta name="claude:search" content="A personal French learning app for reaching B1 and beyond. It has a daily session of spoken conversation, spaced-repetition sentences, dictation and grammar drills, plus a French, English and Spanish dictionary and translator. It looks like ruled French school paper in violet ink. Similar to a language course, flashcards or a speaking tutor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:ital,wght@0,400;0,700;1,400&family=Playwrite+FR+Moderne:wght@300;400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><a class="brand" href="#today">Cap France</a>
+<nav aria-label="Main"><a href="#today">Today</a><a href="#speak">Speak</a><a href="#lookup">Look up</a><a href="#grammar">Grammar</a><a href="#progress">Progress</a></nav>
+<span class="tools"><claude-comment></claude-comment><claude-share></claude-share></span></header>
+<p id="note" role="status" hidden></p>
+<main id="main" tabindex="-1"><p class="wrap">Opening your notebook…</p></main>
+<dialog id="sheet" aria-label="Word"><div id="sheetbody"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="content.js"></script><script src="core.js"></script><script src="app.js"></script>
+</body></html>

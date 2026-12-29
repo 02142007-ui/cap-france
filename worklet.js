@@ -1,0 +1,2 @@
+// Microphone samples, in chunks of 2048, for gem.js
+registerProcessor('cap',class extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}process(i){const x=i[0][0];if(x){this.b.push(x.slice());this.n+=x.length;if(this.n>=2048){const o=new Float32Array(this.n);let k=0;for(const a of this.b){o.set(a,k);k+=a.length}this.b=[];this.n=0;this.port.postMessage(o,[o.buffer])}}return true}})
