@@ -126,7 +126,13 @@ const AI={sample:null,known:false};
 const WHO=window.Gem?'Gemini':'Claude';
 AI.err=e=>({not_granted:window.Gem?'Connect Gemini first, under Progress.':'Claude is turned off for this page. You can allow it in the page\'s permissions.',bad_key:'Google didn\'t accept your key. Connect a new one under Progress.',rate_limited:'You\'ve reached your '+WHO+' limit for now. Reviews, drills and grammar still work; try this again later.'}[e?.code]||'That didn\'t go through. Try again.');
 AI.need=()=>{if(!AI.sample)throw{code:'not_granted'}};
-AI.json=async(prompt,opts)=>{AI.need();return AI.sample.json(prompt,opts)};
+// what can already be read of a JSON answer that is still arriving
+function partJSON(t){t=t.slice(Math.max(0,t.search(/[[{]/)));const st=[];let q=false,x=false;for(const c of t){if(q){if(x)x=false;else if(c==='\\')x=true;else if(c==='"')q=false}else if(c==='"')q=true;else if(c==='{'||c==='[')st.push(c==='{'?'}':']');else if(c==='}'||c===']')st.pop()}
+  if(x)t=t.slice(0,-1);if(q)t+='"';const end=st.reverse().join('');for(const s of [t,t.replace(/[,:]\s*$/,''),t.replace(/,?\s*"(?:[^"\\]|\\.)*"\s*:?\s*$/,'')])try{return JSON.parse(s+end)}catch{}return null}
+// onPart gets the answer so far, again and again, as it arrives
+AI.json=async(prompt,{onPart,fast,...opts}={})=>{AI.need();const f=window.Gem?{fast}:{};if(!onPart)return AI.sample.json(prompt,{...opts,...f});
+  const onText=({text})=>{const v=partJSON(text);if(v&&typeof v==='object')onPart(v)};if(window.Gem)return AI.sample.json(prompt,{...opts,...f,onText});
+  const {text}=await AI.sample(prompt+'\nOutput only the JSON, with no other text.',{...opts,onText});return JSON.parse(text.slice(text.search(/[[{]/),Math.max(text.lastIndexOf('}'),text.lastIndexOf(']'))+1))};
 AI.text=async(input,opts)=>{AI.need();return AI.sample(input,opts)};
 const hintLang=()=>P.profile.hint==='es'?'Spanish':'English';
 const LEARNER=()=>`The learner is at about ${P.profile.level||'A2'} level: understands podcasts and videos well but is a beginner at speaking. They know English and Spanish and are preparing to study in France.`;

@@ -7,5 +7,6 @@ It is a static page with no server and no build step. Each person connects their
 - `content.js`: sentences, grammar topics, drills and situations. Only append sentences and drills, because saved progress refers to their position.
 - `core.js`: progress, scheduling, answer checking, microphone and voice.
 - `app.js`: the screens.
+- `dict.js`: French definitions from the French Wiktionary (CC BY-SA).
 - `gem.js`, `worklet.js`: Gemini calls and text.
 - `claude/index.html`: the page for the edition that runs as a Claude artifact, without `gem.js`.

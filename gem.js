@@ -2,31 +2,41 @@
 // It stands in for window.claude, so core.js and app.js are the same files in both editions.
 window.Gem=(()=>{
 const HOST='generativelanguage.googleapis.com',store={get:k=>{try{return localStorage.getItem('caplive.'+k)}catch{return null}},set:(k,v)=>{try{v===null?localStorage.removeItem('caplive.'+k):localStorage.setItem('caplive.'+k,v)}catch{}}};
-const G={key:store.get('key')||'',live:[],text:[],at:0,low:true};
+const G={key:store.get('key')||'',live:[],text:[],fast:[],at:{},think:{}};
 G.api=(path,body)=>fetch(`https://${HOST}/v1beta/${path}`,{method:body?'POST':'GET',headers:{'x-goog-api-key':G.key,...(body?{'content-type':'application/json'}:{})},body:body&&JSON.stringify(body)});
 const badKey=t=>/API key not valid|API_KEY_INVALID|leaked/i.test(t);
 /* Models change often, so ask Google which ones this key has. The per-minute "duplex" model is never chosen: it is much dearer. */
-G.find=async()=>{if(G.live.length||G.text.length)return;let all=[],page='';do{const r=await G.api('models?pageSize=1000'+(page&&'&pageToken='+encodeURIComponent(page))),j=await r.json();
+const remember=()=>store.set('models',JSON.stringify({t:Date.now(),live:G.live,ids:G.ids}));
+const order=()=>{const ver=n=>parseFloat(n.split('-')[1])||0,by=(a,b)=>ver(b)-ver(a),full=G.ids.filter(n=>/flash$/.test(n)).sort(by),lite=G.ids.filter(n=>/lite$/.test(n)).sort(by);
+  G.text=[...full,...lite];G.fast=[...lite,...full]};
+try{const m=JSON.parse(store.get('models'));if(G.key&&m&&Date.now()-m.t<864e5){G.live=m.live;G.ids=m.ids;order()}}catch{}
+let finding=null;
+G.find=()=>G.live.length||G.text.length?Promise.resolve():finding??=list().finally(()=>finding=null);
+const list=async()=>{let all=[],page='';do{const r=await G.api('models?pageSize=1000'+(page&&'&pageToken='+encodeURIComponent(page))),j=await r.json();
     if(!r.ok)throw{code:badKey(JSON.stringify(j))?'bad_key':r.status===429?'rate_limited':'failed',message:j.error?.message};all.push(...(j.models||[]));page=j.nextPageToken||''}while(page);
   const ids=how=>all.filter(m=>(m.supportedGenerationMethods||[]).includes(how)).map(m=>m.name.replace('models/',''));
-  const rank=n=>n==='gemini-live-1'?0:n==='gemini-3.8-live'?1:/preview|exp/.test(n)?3:2,ver=n=>parseFloat(n.split('-')[1])||0;
+  const rank=n=>n==='gemini-live-1'?0:n==='gemini-3.8-live'?1:/preview|exp/.test(n)?3:2;
   G.live=ids('bidiGenerateContent').filter(n=>/live|native-audio/.test(n)&&!/duplex|translat|transcri|thinking|music/.test(n)).sort((a,b)=>rank(a)-rank(b)||(a<b?1:-1));
-  G.text=ids('generateContent').filter(n=>/^gemini-[\d.]+-flash(-lite)?$/.test(n)).sort((a,b)=>ver(b)-ver(a)||a.length-b.length)};
-G.connect=async k=>{const old=G.key;G.key=k;G.live=[];G.text=[];G.at=0;try{await G.find();store.set('key',k)}catch(e){G.key=old;throw e}};
-G.forget=()=>{G.key='';G.live=[];G.text=[];store.set('key',null)};
+  G.ids=ids('generateContent').filter(n=>/^gemini-[\d.]+-flash(-lite)?$/.test(n));order();remember()};
+G.connect=async k=>{const old=G.key;G.key=k;G.live=[];G.text=[];G.at={};G.think={};try{await G.find();store.set('key',k)}catch(e){G.key=old;throw e}};
+G.forget=()=>{G.key='';G.live=[];G.text=[];store.set('key',null);store.set('models',null)};
 /* text: same shape as Claude's sample() */
-async function ask(input,opts={},json){await G.find();if(!G.text.length)throw{code:'failed'};
+/* opts.fast: dictionary-style answers use the light, quick models first. Thinking is kept as low as each model allows. */
+const LEVELS=['MINIMAL','LOW',null];
+async function ask(input,opts={},json){await G.find();const tier=opts.fast?'fast':'text',L=G[tier];if(!L.length)throw{code:'failed'};G.at[tier]??=0;
   const contents=(typeof input==='string'?[{role:'user',content:input}]:input).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));
-  for(let n=0;n<Math.min(5,G.text.length+1);n++){const model=G.text[G.at%G.text.length];
-    const r=await G.api(`models/${model}:streamGenerateContent?alt=sse`,{contents,generationConfig:{...(json?{responseMimeType:'application/json'}:{}),...(G.low?{thinkingConfig:{thinkingLevel:'LOW'}}:{})}});
-    if(!r.ok){const t=await r.text();if(badKey(t))throw{code:'bad_key'};if(r.status===400&&G.low&&/think/i.test(t)){G.low=false;continue}
-      if([404,429,500,503].includes(r.status)&&n<G.text.length-1){G.at++;continue}throw{code:r.status===429?'rate_limited':'failed',message:t.slice(0,300)}}
+  for(let n=0,moved=0;n<L.length+6;n++){const model=L[G.at[tier]%L.length],lv=LEVELS[G.think[model]||0];
+    const r=await G.api(`models/${model}:streamGenerateContent?alt=sse`,{contents,generationConfig:{...(json?{responseMimeType:'application/json'}:{}),...(lv?{thinkingConfig:{thinkingLevel:lv}}:{})}});
+    if(!r.ok){const t=await r.text();if(badKey(t))throw{code:'bad_key'};if(r.status===400&&lv&&/think/i.test(t)){G.think[model]=(G.think[model]||0)+1;continue}
+      if(r.status===404)store.set('models',null);
+      if([404,429,500,503].includes(r.status)&&moved<L.length-1){moved++;G.at[tier]++;continue}throw{code:r.status===429?'rate_limited':'failed',message:t.slice(0,300)}}
     const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();let buf='',text='';
     const line=l=>{if(!l.startsWith('data:'))return;const d=(JSON.parse(l.slice(5)).candidates?.[0]?.content?.parts||[]).filter(p=>p.text&&!p.thought).map(p=>p.text).join('');if(d){text+=d;opts.onText?.({text,delta:d})}};
     for(;;){const{done,value}=await rd.read();buf+=done?'\n':value;const ls=buf.split(/\r?\n/);buf=ls.pop();ls.forEach(line);if(done)break}
     if(!text.trim())throw{code:'failed'};return{text}}
   throw{code:'failed'}}
 const sample=(i,o)=>ask(i,o);sample.json=async(i,o)=>{const t=(await ask(i,o,true)).text;return JSON.parse(t.slice(t.search(/[[{]/),Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'))+1))};
+if(G.key)G.find().catch(()=>{});
 window.claude={use:async n=>n==='sample'&&G.key?sample:null};
 
 /* voice call. on = {state(name), level(0..1), text(turns), end(message)} */
