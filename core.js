@@ -15,7 +15,7 @@ Store.ref=(k,id)=>k==='profile'?Store.db.doc(Store.base):Store.db.doc(Store.base
 // change() edits the latest data, so it runs only once saved data has been read
 function change(k,id,fn){
   const go=()=>{const old=k==='profile'?P.profile:P[k][id];const v=fn(structuredClone(old??{}));
-    if(k==='profile')P.profile=v;else P[k][id]=v;
+    if(k==='profile')P.profile=v;else P[k][id]=v;Store.touch?.(k,id,old||{},v);
     if(Store.mode==='local'){try{localStorage.setItem('capfr',JSON.stringify(P))}catch{Store.onerror('This browser is not saving your progress.')}return}
     const key=k+'/'+id,c=Store.chain[key]??={busy:false};c.next=v;
     if(!c.busy)(async()=>{c.busy=true;while(c.next){const v=c.next;c.next=null;
@@ -45,12 +45,12 @@ const tally=(t,ok)=>{if(topic(t))change('topics',t,d=>({ok:(d.ok||0)+(ok?1:0),mi
 /* ---- backup: carry progress between editions, browsers and devices ---- */
 const backup=()=>JSON.stringify({capfrance:1,profile:P.profile,cards:P.cards,days:P.days,topics:P.topics});
 function restore(text){let b;try{b=JSON.parse(text)}catch{}if(b?.capfrance!==1)return -1;
-  const num=v=>Number.isFinite(+v)?+v:0,isDay=s=>/^\d{4}-\d\d-\d\d$/.test(s),str=v=>String(v??'').slice(0,2000);let n=0;
+  Store.pasting=true;const num=v=>Number.isFinite(+v)?+v:0,isDay=s=>/^\d{4}-\d\d-\d\d$/.test(s),str=v=>String(v??'').slice(0,2000);let n=0;
   for(const [id,c] of Object.entries(b.cards||{})){if(!/^[\w-]{1,60}$/.test(id)||!c||!isDay(c.d)||!(BUILTIN[id]||WORDS[id]||c.own?.fr)||(P.cards[id]?.r||0)>num(c.r))continue;
     const v={d:c.d,i:num(c.i),e:num(c.e)||2.5,r:num(c.r),l:num(c.l),...(c.s?{s:num(c.s)}:{}),...(Array.isArray(c.x)?{x:goodCtx(c.x).slice(-6)}:{}),...(c.own&&!BUILTIN[id]&&!WORDS[id]?{own:{...(Array.isArray(c.own.ctx)?{ctx:goodCtx(c.own.ctx).slice(0,6)}:{}),fr:str(c.own.fr),en:str(c.own.en),es:str(c.own.es),note:str(c.own.note),topic:str(c.own.topic)}}:{})};change('cards',id,()=>v);n++}
   const most=(kind,id,x)=>change(kind,id,o=>{for(const k in x)if(/^\w{1,12}$/.test(k))o[k]=Math.max(num(o[k]),num(x[k]));return o});
   for(const [d,x] of Object.entries(b.days||{}))if(isDay(d))most('days',d,x);for(const [t,x] of Object.entries(b.topics||{}))if(topic(t))most('topics',t,x);
-  const p=b.profile||{};setProfile({...(LV.includes(p.level)?{level:p.level}:{}),...(LEN[p.minutes]?{minutes:p.minutes}:{}),...(isDay(p.target)?{target:p.target}:{}),...(['both','en','es'].includes(p.hint)?{hint:p.hint}:{})});return n}
+  const p=b.profile||{};setProfile({...(LV.includes(p.level)?{level:p.level}:{}),...(LEN[p.minutes]?{minutes:p.minutes}:{}),...(isDay(p.target)?{target:p.target}:{}),...(['both','en','es'].includes(p.hint)?{hint:p.hint}:{})});Store.pasting=false;Store.pasted?.();return n}
 
 /* ---- cards and scheduling ---- */
 const card=id=>{const b=BUILTIN[id]||WORDS[id],s=P.cards[id];return b||(s?.own&&{id,level:'mine',topic:s.own.topic,...s.own})||null};

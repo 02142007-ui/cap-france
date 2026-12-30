@@ -1,5 +1,5 @@
 // Newest files first; the saved copy is only for when there is no connection.
-const FILES=['./','index.html','style.css','content.js','grammar-more.js','vocab-more.js','vocab.js','gem.js','dict.js','icons.js','art.js','core.js','app.js','pwa.js','worklet.js','manifest.webmanifest','icons/192.png'];
+const FILES=['./','index.html','style.css','content.js','grammar-more.js','vocab-more.js','vocab.js','gem.js','dict.js','icons.js','art.js','sync.js','qr.js','core.js','app.js','pwa.js','worklet.js','manifest.webmanifest','icons/192.png'];
 addEventListener('install',e=>{skipWaiting();e.waitUntil(caches.open('cap-france').then(c=>c.addAll(FILES)))});
 addEventListener('activate',e=>e.waitUntil(clients.claim()));
 addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||!u.href.startsWith(registration.scope))return;

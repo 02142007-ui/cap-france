@@ -284,8 +284,9 @@ function vProgress(){const left=daysLeft(),cs=Object.values(P.cards),solid=cs.fi
   <h2>Where you slip most</h2>${wk.length?`<div class="scenes">${wk.map(({t,s})=>`<button class="plain" data-act="topic" data-id="${t.id}"><b>${esc(t.title)}</b>${I('next')}<span class="soft">${s.miss} missed, ${s.ok||0} right</span></button>`).join('')}</div>`:'<p class="soft">Your most-missed grammar will show up here after some practice.</p>'}
   <h2>Settings</h2><div class="settings"><div><label for="minutes">Daily session</label>${sel('minutes',[[5,'About 5 minutes'],[10,'About 10 minutes'],[20,'About 20 minutes']])}</div><div><label for="hint">Translations in</label>${sel('hint',[['both','English and Spanish'],['en','English'],['es','Spanish']])}</div><div><label for="level">Level</label>${sel('level',[['A1','A1, starting out'],['A2','A2, knows the basics'],['B1','B1, conversational']])}</div><div><label for="rate">Voice speed</label>${sel('rate',[[.7,'Slow'],[.9,'Relaxed'],[1,'Normal'],[1.2,'Fast']])}</div><div><label for="target">Target date</label><input type="date" id="target" data-set="target" value="${esc(P.profile.target)}"></div></div><div class="row"><button data-act="place">Take the level check</button></div>
   ${window.Gem?`<h2>Gemini</h2>${Gem.key?'<p>Connected with your own key.</p><button data-act="forgetkey">Remove my key from this browser</button>':connectBox()}`:''}
+  ${window.Sync?Sync.box():''}
   <h2>Move your progress</h2><p>Copy your progress here, then paste it into another copy of the app. It adds to what is already there.</p><button data-act="copyback">Copy my progress</button><div style="margin-top:16px"><label for="backtext">Progress from another copy</label><textarea id="backtext" placeholder="Paste it here"></textarea><div class="row"><button data-act="restore">Add this progress</button></div></div>
-  <p class="soft small">${Store.mode==='synced'?'Progress is saved to your Claude account and follows you between devices.':Store.mode==='local'?'Progress is saved in this browser only.':'Loading your progress…'}</p></div></div>`}
+  <p class="soft small">${Store.mode==='synced'?'Progress is saved to your Claude account and follows you between devices.':window.Sync?.on?'Progress is saved in this browser and synced with your other devices.':Store.mode==='local'?'Progress is saved in this browser only.':'Loading your progress…'}</p></div></div>`}
 
 /* ---- plumbing ---- */
 function render(){const f=view==='today'&&(ses||quiz?.place)||view==='grammar'&&quiz||view==='speak'&&talk&&!talk.sum;f?document.body.dataset.focus='1':delete document.body.dataset.focus;main.innerHTML={today:vToday,speak:vSpeak,lookup:vLookup,grammar:vGrammar,progress:vProgress}[view]();document.querySelectorAll('nav a').forEach(a=>a.hash.slice(1)===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
@@ -324,7 +325,7 @@ const ACT={
   playtalk:playTalk, showtalk:()=>{ses.text=!ses.text;redraw()}, showask:()=>{ses.asked=1;redraw()},
   learn:b=>{learnTab=b.dataset.v;sub=null;render()}, unit:b=>{sub='u:'+b.dataset.id;learnTab='words';quiz=null;go('grammar')}, lesson:b=>{const u=unit(b.dataset.id);if(u)lesson(u)},
   wish:async()=>{const q=$('#wish').value.trim().slice(0,120);if(!q)return toast('Type a topic first.');const W=writing={q,busy:1};redraw();
-    try{const u=ownUnit(await AI.json(lessonAsk(q),{cache:false}),q);OWN=[u,...OWN].slice(0,12);ownScene(u);try{localStorage.setItem('capfr.units',JSON.stringify(OWN))}catch{}writing=null;if(view==='grammar'&&!sub&&!quiz){sub='u:'+u.id;render();scrollTo(0,0)}else toast('Your lesson is ready, under Lessons.')}
+    try{const u=ownUnit(await AI.json(lessonAsk(q),{cache:false}),q);OWN=[u,...OWN].slice(0,12);ownScene(u);try{localStorage.setItem('capfr.units',JSON.stringify(OWN))}catch{}Store.touch?.('units');writing=null;if(view==='grammar'&&!sub&&!quiz){sub='u:'+u.id;render();scrollTo(0,0)}else toast('Your lesson is ready, under Lessons.')}
     catch(e){W.busy=0;W.err=AI.err(e);if(view==='grammar'&&!sub&&!quiz)redraw()}},
   saveword:()=>{const a=(sheet.open?popped:look.res).ai,ctx=a.examples.map(x=>({s:brace(x.fr,a.fr,x.w)||'',en:x.en,es:x.es}));toast(addWord({...a,ctx})?'Added. It starts coming back in your daily practice.':'Already in your reviews.')},
   chr:b=>{const i=/^f\d+$/.test(lastField?.id||'')&&lastField.isConnected?lastField:$('#answer');i.setRangeText(b.dataset.c,i.selectionStart,i.selectionEnd,'end');i.focus()},
@@ -372,6 +373,8 @@ document.addEventListener('keydown',e=>{
 document.querySelectorAll('nav a').forEach(a=>a.insertAdjacentHTML('afterbegin',I(a.dataset.i)));
 function start(d){if(d?.v){view=d.v;sub=d.sub;ses=d.ses;quiz=d.quiz}else if(VIEWS.includes(location.hash.slice(1)))view=location.hash.slice(1);
   render();for(const k in d?.f||{}){const e=document.getElementById(k);if(e)e.value=d.f[k]}openStore();openVoiceAndAI()}
+// what sync.js needs from the screens
+window.App={ACT,render,toast,sheet,get view(){return view},get units(){return OWN},set units(l){OWN=l;l.forEach(ownScene);try{localStorage.setItem('capfr.units',JSON.stringify(l))}catch{}}};
 const hot=window.claude?.hot;hot?.snapshot(()=>({v:view,sub,ses,quiz,f:Object.fromEntries([...main.querySelectorAll('input,textarea')].map(e=>[e.id,e.value]))}));
 hot?.ready?hot.ready(start):start(hot?.data);
 }
