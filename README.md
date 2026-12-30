@@ -12,3 +12,5 @@ It is a static page with no server and no build step. Each person connects their
 - `dict.js`: French definitions from the French Wiktionary (CC BY-SA).
 - `gem.js`, `worklet.js`: Gemini calls and text.
 - `claude/index.html`: the page for the edition that runs as a Claude artifact, without `gem.js`.
+- `art.js`: the picture on the home screen, drawn in SVG.
+- `icons.js`: icons from [Phosphor](https://phosphoricons.com) (MIT licence).
