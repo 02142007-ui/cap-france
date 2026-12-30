@@ -5,7 +5,7 @@ const day=(n=0,from)=>{const d=from?new Date(from+'T12:00'):new Date();d.setDate
 const BUILTIN={};TOPICS.forEach((t,ti)=>t.cards.forEach((c,i)=>{BUILTIN[t.id+'-'+i]={id:t.id+'-'+i,topic:t.id,level:t.level,order:i*100+ti,fr:c[0],en:c[1],es:c[2],note:c[3]}}));
 // vocabulary: a word is reviewed in a different sentence each time, c.s counts the sentences already met
 const WORDS={};window.UNITS.forEach(u=>u.words.forEach(w=>WORDS[w.id]={...w,topic:'',level:u.level,unit:u.id}));
-const LEN={5:{news:3,cap:12,drills:3},10:{news:5,cap:25,drills:4},20:{news:8,cap:50,drills:6}};
+const LEN={5:{news:3,cap:12,drills:3,fixes:1},10:{news:5,cap:25,drills:4,fixes:2},20:{news:8,cap:50,drills:6,fixes:3}};
 
 /* ---- saved progress: the artifact database when available, else this browser ---- */
 const P={profile:{level:'A2',minutes:10,hint:'both',rate:.9,pause:2.5,callwait:1400,callfix:'after',target:'2028-06-30'},cards:{},days:{},topics:{}};
@@ -96,11 +96,21 @@ function buildSession(){const L=LEN[P.profile.minutes]||LEN[10],left=Math.max(0,
   const pool=q.filter(x=>x.t==='rev'&&!isWord(x.id)).map(x=>x.id);if(pool.length&&Voice.can())q.push({t:'dict',id:pool[Math.floor(Math.random()*pool.length)]});
   // grammar is spread between the reviews, not kept for the end
   const ts=weakest(2),dr=[];for(let i=0;i<L.drills&&ts.length;i++){const t=ts[i%ts.length];let k;do k=Math.floor(Math.random()*t.drills.length);while(dr.some(x=>x.topic===t.id&&x.i===k));dr.push({t:'drill',topic:t.id,i:k})}
+  // sentences with a mistake to correct, taken in turn up to the learner's level
+  const top=LV.indexOf(P.profile.level||'A1'),fx=window.FIXES.map((x,i)=>i).filter(i=>LV.indexOf(window.FIXES[i][3])<=top),from=P.profile.fix||0,nf=Math.min(L.fixes,fx.length);for(let i=0;i<nf;i++)dr.splice(1+i*2,0,{t:'fix',i:fx[(from+i)%fx.length]});if(nf)setProfile({fix:(from+nf)%fx.length});
   const step=Math.max(2,Math.ceil(q.length/(dr.length+1)));dr.forEach((d,i)=>{let at=Math.min(q.length,(i+1)*step+i);while(at<q.length&&q[at-1]?.t==='new')at++;q.splice(at,0,d)});
   return q}
-/* A lesson: hear the words at work, meet them in threes, build with them, match them, complete new sentences, then finish the dialogue. */
-function buildLesson(u){const q=[{t:'listen'}],w=u.words;for(let i=0;i<w.length;i+=3){const g=w.slice(i,i+3);g.forEach(x=>q.push({t:'word',w:x}));g.forEach(x=>q.push({t:'lex',w:x,k:'build',x:x.ctx[1]||x.ctx[0]}))}
-  q.push({t:'match'});shuffle(w).forEach((x,i)=>q.push({t:'lex',w:x,k:i%2&&Voice.can()?'heargap':'gap',x:x.ctx[2]||x.ctx.at(-1),last:1}));q.push({t:'fill'});return q}
+/* A lesson: meet six words in threes, build with them, complete new sentences and work on a dialogue. The order changes from one lesson to the next. */
+function buildLesson(u){const W=u.words,shape=Math.max(0,window.UNITS.indexOf(u))%3,can=Voice.can();
+  const meet=W.reduce((q,_,i)=>{if(i%3===0){const g=W.slice(i,i+3);g.forEach(w=>q.push({t:'word',w}));g.forEach(w=>q.push({t:'lex',w,k:'build',x:w.ctx[1]||w.ctx[0]}))}return q},[]);
+  const gaps=shuffle(W).map((w,i)=>({t:'lex',w,k:i%2&&can?'heargap':'gap',x:w.ctx[2]||w.ctx.at(-1),last:1}));
+  if(shape===1)return[...meet,{t:'listen'},...gaps,{t:'fill'}]; // words first, then recognise them in the dialogue
+  if(shape===2&&can){const lines=shuffle(u.talk.filter(l=>/^[^{]*\{[^{]*$/.test(l.s)&&l.s.length<70)).slice(0,2).map(l=>({t:'lex',w:lineWord(u,l),k:'dict',x:l})).filter(x=>x.w);
+    return[{t:'listen'},...meet.slice(0,6),...gaps.filter(g=>W.indexOf(g.w)<3),...meet.slice(6),...gaps.filter(g=>W.indexOf(g.w)>=3),{t:'match'},...lines,{t:'fill'}]}
+  return[{t:'listen'},...meet,{t:'match'},...gaps,{t:'fill'}]}
+// the lesson word behind a gap, whatever form it takes there
+const wordOf=(u,f)=>u.words.find(w=>w.ctx.some(c=>bare(gapOf(c.s))===bare(f)))||u.words.find(w=>brace(f,w.fr))||u.words.find(w=>bare(f).startsWith(bare(headword(w.fr)).slice(0,3)));
+const lineWord=(u,l)=>wordOf(u,gapOf(l.s));
 const learnt=u=>u.words.filter(w=>P.cards[w.id]).length;
 const nextUnit=()=>window.UNITS.find(u=>learnt(u)<u.words.length);
 const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);

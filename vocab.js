@@ -11,6 +11,7 @@ const parse=(kind,src)=>{const units=[];let u,w;for(const raw of src.trim().spli
   else if(l[0]==='?')u.ask=p;else if(l[0]==='@')u.act=p;
   else if(/^[AB]:/.test(l)){const [s,en]=l.slice(2).split('|').map(s=>s.trim());u.talk.push({who:l[0],s,en})}
   else{const [s,en]=l.split('|').map(s=>s.trim());w.ctx.push({s,en})}}return units};
+const M=window.MORE,vie=parse('vie',M.vie);
 const meca=parse('meca',String.raw`
 # atelier | A2 | In the workshop | Parts, screws and the tools that hold them together
 = piece | une pièce | a part | una pieza | Also a room or a coin: the context decides.
@@ -456,8 +457,9 @@ A: Tu ne me crois pas ? | You don't believe me?
 B: Si, mais je veux des {preuves}. La {recherche}, c'est long. | I do, but I want proof. Research takes a long time.
 @ Sami, a curious but sceptical science student, uses tu | Explain an invention or discovery you find interesting and answer his doubts. | Toi qui aimes la technique, c'est quoi pour toi l'invention la plus importante des dernières années ?
 `);
-// taken in turn, so that both themes move forward
-window.UNITS=[];for(let i=0;i<Math.max(meca.length,monde.length);i++)for(const l of [[meca[0],meca[6],meca[1],meca[2],meca[3],meca[4],meca[5]],[monde[0],monde[3],monde[4],monde[1],monde[2],monde[5]]])if(l[i])UNITS.push(l[i]);
-window.UNIT_KINDS={meca:'Mechanical engineering',monde:'General knowledge'};
+meca.push(...parse('meca',M.meca));monde.push(...parse('monde',M.monde));
+// taken in turn, so that all three themes move forward, easier lessons first
+{const by=l=>l.slice().sort((a,b)=>a.level<b.level?-1:a.level>b.level?1:0),L=[meca,vie,monde].map(by);window.UNITS=[];for(let i=0;i<Math.max(...L.map(l=>l.length));i++)for(const l of L)if(l[i])UNITS.push(l[i])}
+window.UNIT_KINDS={vie:'Life in France',meca:'Mechanical engineering',monde:'General knowledge'};
 for(const u of UNITS)SCENES.push({id:'u-'+u.id,gone:1,level:u.level,title:u.title,role:u.act[0],goal:u.act[1],open:u.act[2]});
 }

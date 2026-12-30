@@ -6,6 +6,7 @@ It is a static page with no server and no build step. Each person connects their
 
 - `content.js`: sentences, grammar topics, drills and situations. Only append sentences and drills, because saved progress refers to their position.
 - `vocab.js`: vocabulary lessons (words, sentences, dialogues, role plays). Word ids are saved with progress, so never rename or reuse one.
+- `grammar-more.js`, `vocab-more.js`: more of the same, plus the sentences to correct.
 - `core.js`: progress, scheduling, answer checking, microphone and voice.
 - `app.js`: the screens.
 - `dict.js`: French definitions from the French Wiktionary (CC BY-SA).
