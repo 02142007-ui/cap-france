@@ -233,6 +233,16 @@ Une charge modérée, répétée assez longtemps, peut donc briser une pièce qu
 + La structure a fini par céder. | The structure finally gave way. | La estructura acabó cediendo.
 + À quelques mois d'intervalle. | Within a few months of each other. | Con pocos meses de diferencia.
 + Les contraintes se concentrent autour du trou. | The stresses concentrate around the hole. | Las tensiones se concentran alrededor del agujero.
+# albi | B1 | Article | Une ville rouge à une heure de Toulouse | Albi, Toulouse and the accent of the south-west
+À Albi, tout est en brique : les ponts, les palais, et surtout la cathédrale Sainte-Cécile, qui ressemble plus à une forteresse qu'à une église. Le quartier historique est classé au patrimoine mondial depuis 2010. Le soir, quand le soleil descend sur le Tarn, la ville entière devient rouge. ^ In Albi, everything is made of brick: the bridges, the palaces, and above all Sainte-Cécile cathedral, which looks more like a fortress than a church. The historic district has been a World Heritage Site since 2010. In the evening, when the sun goes down over the Tarn, the whole town turns red.
+C'est une ville à taille humaine. On y traverse le centre à pied, on croise les mêmes visages au marché, et les loyers restent plus bas que dans les grandes villes. L'envers du décor ? Le dimanche, c'est très calme. Beaucoup d'étudiants prennent alors le train : Toulouse est à environ une heure. ^ It's a town on a human scale. You can cross the centre on foot, you bump into the same faces at the market, and rents stay lower than in the big cities. The downside? Sundays are very quiet. Many students then take the train: Toulouse is about an hour away.
+Là-bas, on construit des avions et des satellites, et des milliers d'ingénieurs y travaillent. On y dit « chocolatine », jamais « pain au chocolat ». On prononce aussi les « e » à la fin des mots, comme dans une chanson. Au début, cet accent surprend. Au bout d'un mois, on commence à le prendre sans s'en rendre compte. ^ There, they build aeroplanes and satellites, and thousands of engineers work there. People say "chocolatine", never "pain au chocolat". They also pronounce the "e" at the end of words, as in a song. At first, this accent is surprising. After a month, you start picking it up without realising.
+? À quoi ressemble la cathédrale d'Albi ? | À une forteresse.
+? Quel est l'inconvénient d'Albi pour un étudiant ? | Le dimanche, la ville est très calme.
+? Qu'est-ce qui est particulier dans l'accent du Sud-Ouest ? | On prononce les « e » à la fin des mots.
++ C'est une ville à taille humaine. | It's a town on a human scale. | Es una ciudad a escala humana.
++ Une chocolatine, s'il vous plaît. | A pain au chocolat, please (in the south-west). | Una napolitana de chocolate, por favor.
++ Sans s'en rendre compte. | Without realising. | Sin darse cuenta.
 `;
 const l=[];let r;for(const raw of src.trim().split('\n')){const c=raw[0],p=raw.slice(1).split('|').map(s=>s.trim());
   if(c==='#')l.push(r={id:p[0],level:p[1],kind:p[2],title:p[3],gist:p[4],text:[],ask:[],keep:[]});
