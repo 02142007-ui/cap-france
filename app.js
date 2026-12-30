@@ -32,14 +32,13 @@ function vToday(){
   const sc=sceneOfDay(),talked=(d.turns||0)>=turns;
   return `<div class="paper"><div>${date()}<h1>${talked&&d.session?'Bravo, c\'est fait !':'Au programme'}</h1><ol class="steps">
    <li><div><h3>${talked?'Done: ':''}Talk out loud</h3><p class="soft">${esc(sc.title)}. ${d.turns||0} of ${turns} replies today.</p></div><button class="${talked?'':'go'}" data-act="scene" data-id="${sc.id}">Start talking</button></li>
-   <li><div><h3>${d.session?'Done: ':''}Sentences and drills</h3><p class="soft">${nd} to review, ${nn} new, a dictation and a grammar workout.</p></div><button class="${talked&&!d.session?'go':''}" data-act="session">${d.session?'Practice more':'Start practice'}</button></li>
-   <li><div><h3>Use what you watched</h3><p class="soft">Retell today's podcast or video, or save a line you liked.</p></div><button data-act="scene" data-id="watched">Retell it</button></li></ol></div></div>
+   <li><div><h3>${d.session?'Done: ':''}Sentences and drills</h3><p class="soft">${nd} to review, ${nn} new, a dictation and a grammar workout.</p></div><button class="${talked&&!d.session?'go':''}" data-act="session">${d.session?'Practice more':'Start practice'}</button></li></ol></div></div>
   <div class="wrap"><div class="settings"><div><label for="minutes">Daily session</label>${sel('minutes',[[5,'About 5 minutes'],[10,'About 10 minutes'],[20,'About 20 minutes']])}</div>
   <div><label for="hint">Translations in</label>${sel('hint',[['both','English and Spanish'],['en','English'],['es','Spanish']])}</div></div>
   <p class="soft small">Tap any French word in the app to look it up.</p></div>`}
 const date=()=>`<p class="date" lang="fr">${esc(new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</p>`;
 const sel=(k,o)=>`<select id="${k}" data-set="${k}">${o.map(([v,l])=>`<option value="${v}"${String(P.profile[k])===String(v)?' selected':''}>${l}</option>`).join('')}</select>`;
-const sceneOfDay=()=>{const i=LV.indexOf(P.profile.level||'A2'),l=SCENES.filter(s=>!['free','watched'].includes(s.id)&&Math.abs(LV.indexOf(s.level)-i)<=(i===1?1:0)||(i!==1&&s.level==='A2'&&s.id!=='watched'));return l[Math.floor(Date.now()/864e5)%l.length]};
+const sceneOfDay=()=>{const i=LV.indexOf(P.profile.level||'A2'),l=SCENES.filter(s=>!s.gone&&s.id!=='free'&&Math.abs(LV.indexOf(s.level)-i)<=(i===1?1:0)||(i!==1&&!s.gone&&s.level==='A2'));return l[Math.floor(Date.now()/864e5)%l.length]};
 
 /* ---- practice session ---- */
 const kindName={new:'New sentence',rev:'Say it in French',dict:'Dictation',drill:'Grammar'};
@@ -87,7 +86,7 @@ function vSpeak(){
   if(!talk)return `<div class="wrap"><h1>On parle ?</h1><p>Pick a situation. Your partner speaks out loud, you answer out loud, and corrections appear next to what you said.</p>
    ${window.Gem?(Gem.key?'':connectBox()):AI.known&&!AI.sample?'<p class="tip">The speaking partner needs Claude, which isn\'t available in this view. Open the page signed in on claude.ai.</p>':''}
    ${window.Gem?`<div class="settings"><div><label for="callfix">Corrections in calls</label>${sel('callfix',[['after','After the call'],['during','Gently, as we talk']])}</div><div><label for="callwait">Gemini waits before answering</label>${sel('callwait',[[700,'Short pause'],[1400,'Medium pause'],[2200,'Long pause']])}</div></div>`:`<div class="tip"><h3>Talked in Gemini Live?</h3><p>Paste the transcript from Cap France Live or the Gemini app to get feedback and new review sentences.</p><button data-act="bring">Bring back a Gemini Live talk</button></div>`}
-   ${['A2','B1','A1'].map(l=>`<h2>${{A1:'Easy start',A2:'Life in France',B1:'Studies and opinions'}[l]}</h2><div class="scenes">${SCENES.filter(s=>s.level===l).map(s=>`<button data-act="scene" data-id="${s.id}"><b>${esc(s.title)}</b><span class="soft">${esc(s.goal)}</span></button>`).join('')}</div>`).join('')}</div>`;
+   ${['A2','B1','A1'].map(l=>`<h2>${{A1:'Easy start',A2:'Life in France',B1:'Studies and opinions'}[l]}</h2><div class="scenes">${SCENES.filter(s=>s.level===l&&!s.gone).map(s=>`<button data-act="scene" data-id="${s.id}"><b>${esc(s.title)}</b><span class="soft">${esc(s.goal)}</span></button>`).join('')}</div>`).join('')}</div>`;
   const s=SCENES.find(x=>x.id===talk.scene)||SCENES[0];
   if(talk.sum)return vSummary(s);if(talk.bring)return vBring();if(call)return vCall(s);
   const h=P.profile.hint;
