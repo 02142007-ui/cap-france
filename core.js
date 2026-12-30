@@ -3,6 +3,8 @@ const TOPICS=window.TOPICS, SCENES=window.SCENES, topic=id=>TOPICS.find(t=>t.id=
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day=(n=0,from)=>{const d=from?new Date(from+'T12:00'):new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const BUILTIN={};TOPICS.forEach((t,ti)=>t.cards.forEach((c,i)=>{BUILTIN[t.id+'-'+i]={id:t.id+'-'+i,topic:t.id,level:t.level,order:i*100+ti,fr:c[0],en:c[1],es:c[2],note:c[3]}}));
+// vocabulary: a word is reviewed in a different sentence each time, c.s counts the sentences already met
+const WORDS={};window.UNITS.forEach(u=>u.words.forEach(w=>WORDS[w.id]={...w,topic:'',level:u.level,unit:u.id}));
 const LEN={5:{news:3,cap:12,drills:3},10:{news:5,cap:25,drills:4},20:{news:8,cap:50,drills:6}};
 
 /* ---- saved progress: the artifact database when available, else this browser ---- */
@@ -44,14 +46,14 @@ const tally=(t,ok)=>{if(topic(t))change('topics',t,d=>({ok:(d.ok||0)+(ok?1:0),mi
 const backup=()=>JSON.stringify({capfrance:1,profile:P.profile,cards:P.cards,days:P.days,topics:P.topics});
 function restore(text){let b;try{b=JSON.parse(text)}catch{}if(b?.capfrance!==1)return -1;
   const num=v=>Number.isFinite(+v)?+v:0,isDay=s=>/^\d{4}-\d\d-\d\d$/.test(s),str=v=>String(v??'').slice(0,2000);let n=0;
-  for(const [id,c] of Object.entries(b.cards||{})){if(!/^[\w-]{1,60}$/.test(id)||!c||!isDay(c.d)||!(BUILTIN[id]||c.own?.fr)||(P.cards[id]?.r||0)>num(c.r))continue;
-    const v={d:c.d,i:num(c.i),e:num(c.e)||2.5,r:num(c.r),l:num(c.l),...(c.own&&!BUILTIN[id]?{own:{fr:str(c.own.fr),en:str(c.own.en),es:str(c.own.es),note:str(c.own.note),topic:str(c.own.topic)}}:{})};change('cards',id,()=>v);n++}
+  for(const [id,c] of Object.entries(b.cards||{})){if(!/^[\w-]{1,60}$/.test(id)||!c||!isDay(c.d)||!(BUILTIN[id]||WORDS[id]||c.own?.fr)||(P.cards[id]?.r||0)>num(c.r))continue;
+    const v={d:c.d,i:num(c.i),e:num(c.e)||2.5,r:num(c.r),l:num(c.l),...(c.s?{s:num(c.s)}:{}),...(Array.isArray(c.x)?{x:goodCtx(c.x).slice(-6)}:{}),...(c.own&&!BUILTIN[id]&&!WORDS[id]?{own:{...(Array.isArray(c.own.ctx)?{ctx:goodCtx(c.own.ctx).slice(0,6)}:{}),fr:str(c.own.fr),en:str(c.own.en),es:str(c.own.es),note:str(c.own.note),topic:str(c.own.topic)}}:{})};change('cards',id,()=>v);n++}
   const most=(kind,id,x)=>change(kind,id,o=>{for(const k in x)if(/^\w{1,12}$/.test(k))o[k]=Math.max(num(o[k]),num(x[k]));return o});
   for(const [d,x] of Object.entries(b.days||{}))if(isDay(d))most('days',d,x);for(const [t,x] of Object.entries(b.topics||{}))if(topic(t))most('topics',t,x);
   const p=b.profile||{};setProfile({...(LV.includes(p.level)?{level:p.level}:{}),...(LEN[p.minutes]?{minutes:p.minutes}:{}),...(isDay(p.target)?{target:p.target}:{}),...(['both','en','es'].includes(p.hint)?{hint:p.hint}:{})});return n}
 
 /* ---- cards and scheduling ---- */
-const card=id=>{const b=BUILTIN[id],s=P.cards[id];return b||(s?.own&&{id,level:'mine',topic:s.own.topic,...s.own})||null};
+const card=id=>{const b=BUILTIN[id]||WORDS[id],s=P.cards[id];return b||(s?.own&&{id,level:'mine',topic:s.own.topic,...s.own})||null};
 const LV=['A1','A2','B1'];
 const due=()=>Object.keys(P.cards).filter(id=>card(id)&&P.cards[id].d<=day()).sort((a,b)=>P.cards[a].d<P.cards[b].d?-1:1);
 const fresh=()=>{const from=LV.indexOf(P.profile.level||'A1');return Object.values(BUILTIN).filter(c=>!P.cards[c.id]&&LV.indexOf(c.level)>=from).sort((a,b)=>LV.indexOf(a.level)-LV.indexOf(b.level)||a.order-b.order)};
@@ -59,18 +61,51 @@ function schedule(id,grade){change('cards',id,c=>{const e=c.e||2.5,i=c.i||0;c.r=
   if(grade==='again'){c.e=Math.max(1.3,e-.2);c.i=1;c.l=(c.l||0)+1}
   else if(grade==='hard'){c.e=Math.max(1.3,e-.1);c.i=i<1?1:Math.max(i+1,Math.round(i*1.3))}
   else{c.e=e;c.i=i<1?1:i<3?3:Math.round(i*e)}
+  if(contexts(id).length)c.s=(c.s||0)+1;
   c.d=day(c.i);return c})}
+const goodCtx=a=>(Array.isArray(a)?a:[]).filter(x=>x&&typeof x.s==='string'&&x.s.length<300&&/^[^{}]*\{[^{}]+\}[^{}]*$/.test(x.s)).map(x=>({s:x.s,en:String(x.en||'').slice(0,300),es:String(x.es||'').slice(0,300)}));
+const contexts=id=>{const w=card(id);return w?.ctx?.length?[...w.ctx,...(P.cards[id]?.x||[])]:[]};
+// the next sentence to meet a word in: a new one while there are any, then the ones met longest ago
+const nextCtx=id=>{const l=contexts(id),s=P.cards[id]?.s||0;return l[s%l.length]};
+const isWord=id=>!!card(id)?.ctx?.length;
+const plain=s=>s.replace(/[{}]/g,''), gapOf=s=>/\{([^}]+)\}/.exec(s)[1];
+const headword=s=>s.replace(/\s*\(.*?\)/g,'').replace(/^(?:une?|les?|la|des|du|se)\s+|^(?:l|s)['’]/i,'').trim();
+// puts braces around the word in a sentence, whatever its ending there; null when it can't be found
+function brace(s,fr,form){s=String(s||'').replace(/[{}]/g,'');const all=[...s.matchAll(/[\p{L}]+(?:-[\p{L}]+)*/gu)],h=headword(fr),at=(i,n)=>s.slice(0,i)+'{'+s.slice(i,i+n)+'}'+s.slice(i+n);
+  for(const f of [form,h])if(f){const i=(' '+s.toLowerCase()).search(new RegExp('(?<![\\p{L}])'+String(f).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}])','u'));if(i>0)return at(i-1,String(f).length)}
+  const b=bare(h);if(b.includes(' ')||b.length<4)return null;const stem=b.slice(0,Math.max(3,b.length-3)),m=all.find(x=>bare(x[0]).startsWith(stem));return m?at(m.index,m[0].length):null}
+// words that have run out of new sentences get three more, written ahead of their next review
+async function freshen(ids){if(!AI.sample||freshen.busy)return;const need=(ids||Object.keys(P.cards).filter(id=>P.cards[id].d<=day(2))).filter(id=>P.cards[id]&&isWord(id)&&(P.cards[id].s||0)>=contexts(id).length).slice(0,8);if(!need.length)return;freshen.busy=true;
+  try{const r=await AI.json(`${LEARNER()} For each French word below, write 3 new, natural French sentences of 6 to 13 words that use it with the meaning given, in situations unlike the ones already seen. Vary the grammar: tense, singular or plural, question or negative. Put braces around the word exactly as it is used, without its article, for example "Les {vis} sont trop courtes." The rest of the sentence must make the word guessable.\n${need.map((id,i)=>{const w=card(id);return `${i}. ${w.fr} (${w.en}). Seen: ${contexts(id).slice(-4).map(c=>plain(c.s)).join(' ')}`}).join('\n')}\nReturn JSON {"words":[{"n":0,"ctx":[{"s":"","en":"","es":""}]}]}`,{cache:false,fast:true});
+    for(const w of r.words||[]){const id=need[w.n],add=goodCtx(w.ctx).slice(0,3);if(!id||!add.length||!P.cards[id])continue;change('cards',id,c=>{c.x=[...(c.x||[]),...add].slice(-6);c.s=(card(id).ctx.length+c.x.length)-add.length;return c})}}catch{}freshen.busy=false}
+const addWord=w=>{const ctx=goodCtx(w.ctx);if(!ctx.length)return addOwn(w);const same=[...Object.values(WORDS),...Object.keys(P.cards).map(card)].find(c=>c?.ctx&&bare(headword(c.fr))===bare(headword(w.fr)));if(same&&P.cards[same.id])return false;
+  change('cards',same?.id||w.id||'own-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),()=>({i:0,e:2.5,r:0,l:0,s:0,d:day(),...(same?{}:{own:{fr:String(w.fr),en:String(w.en||''),es:String(w.es||''),note:String(w.note||''),topic:'',ctx}})}));return true};
 function addOwn(o){const same=[...Object.values(BUILTIN),...Object.keys(P.cards).map(card)].find(c=>c&&norm(c.fr)===norm(o.fr));
   if(same&&P.cards[same.id])return false;const id=same?same.id:'own-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   change('cards',id,()=>({i:0,e:2.5,r:0,l:0,d:day(),...(same?{}:{own:{fr:String(o.fr),en:String(o.en||''),es:String(o.es||''),note:String(o.note||''),topic:topic(o.topic)?o.topic:''}})}));return true}
 function weakest(n){const from=LV.indexOf(P.profile.level||'A1');
   return TOPICS.filter(t=>LV.indexOf(t.level)<=from||P.topics[t.id]).map(t=>{const s=P.topics[t.id]||{};return{t,score:((s.ok||0)+1)/((s.ok||0)+(s.miss||0)+2),seen:(s.ok||0)+(s.miss||0)}}).sort((a,b)=>a.score-b.score||a.seen-b.seen||LV.indexOf(b.t.level)-LV.indexOf(a.t.level)).slice(0,n).map(x=>x.t)}
+// How a review is done. Words go from filling a gap, to hearing it, to using it in a sentence of your own.
+// Sentences are built from tiles at first, then written from memory, with a dictation now and then.
+function exercise(id,first){const c=P.cards[id]||{},i=c.i||0,r=c.r||0;
+  if(isWord(id)){const x=nextCtx(id);return i>=8&&AI.sample&&r%2?{k:'own'}:{k:i>=3&&r%2===0&&Voice.can()?'heargap':'gap',x}}
+  return{k:first?'build':r%3===2&&Voice.can()?'dict':'say'}}
 function buildSession(){const L=LEN[P.profile.minutes]||LEN[10],left=Math.max(0,L.news-(P.days[day()]?.fresh||0));
-  const q=due().slice(0,L.cap).map(id=>({t:'rev',id})),news=fresh().slice(0,left);
-  news.forEach((c,i)=>{q.push({t:'new',id:c.id});if(i)q.push({t:'rev',id:news[i-1].id,first:1})});if(news.length)q.push({t:'rev',id:news.at(-1).id,first:1});
-  const pool=q.filter(x=>x.t==='rev').map(x=>x.id);if(pool.length)q.push({t:'dict',id:pool[Math.floor(Math.random()*pool.length)]});
-  const ts=weakest(2);for(let i=0;i<L.drills&&ts.length;i++){const t=ts[i%ts.length];let k;do k=Math.floor(Math.random()*t.drills.length);while(q.some(x=>x.t==='drill'&&x.topic===t.id&&x.i===k));q.push({t:'drill',topic:t.id,i:k})}
+  const q=due().slice(0,L.cap).map(id=>({t:'rev',id,...exercise(id)})),news=fresh().slice(0,left);
+  news.forEach((c,i)=>{q.push({t:'new',id:c.id});if(i)q.push({t:'rev',id:news[i-1].id,first:1,k:'build'})});if(news.length)q.push({t:'rev',id:news.at(-1).id,first:1,k:'build'});
+  const pool=q.filter(x=>x.t==='rev'&&!isWord(x.id)).map(x=>x.id);if(pool.length&&Voice.can())q.push({t:'dict',id:pool[Math.floor(Math.random()*pool.length)]});
+  // grammar is spread between the reviews, not kept for the end
+  const ts=weakest(2),dr=[];for(let i=0;i<L.drills&&ts.length;i++){const t=ts[i%ts.length];let k;do k=Math.floor(Math.random()*t.drills.length);while(dr.some(x=>x.topic===t.id&&x.i===k));dr.push({t:'drill',topic:t.id,i:k})}
+  const step=Math.max(2,Math.ceil(q.length/(dr.length+1)));dr.forEach((d,i)=>{let at=Math.min(q.length,(i+1)*step+i);while(at<q.length&&q[at-1]?.t==='new')at++;q.splice(at,0,d)});
   return q}
+/* A lesson: hear the words at work, meet them in threes, build with them, match them, complete new sentences, then finish the dialogue. */
+function buildLesson(u){const q=[{t:'listen'}],w=u.words;for(let i=0;i<w.length;i+=3){const g=w.slice(i,i+3);g.forEach(x=>q.push({t:'word',w:x}));g.forEach(x=>q.push({t:'lex',w:x,k:'build',x:x.ctx[1]||x.ctx[0]}))}
+  q.push({t:'match'});shuffle(w).forEach((x,i)=>q.push({t:'lex',w:x,k:i%2&&Voice.can()?'heargap':'gap',x:x.ctx[2]||x.ctx.at(-1),last:1}));q.push({t:'fill'});return q}
+const learnt=u=>u.words.filter(w=>P.cards[w.id]).length;
+const nextUnit=()=>window.UNITS.find(u=>learnt(u)<u.words.length);
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+// words in progress, for the conversation partner to bring back in
+const inPlay=()=>{const l=Object.keys(P.cards).filter(isWord).sort((a,b)=>(P.cards[a].i||0)-(P.cards[b].i||0)).slice(0,8).map(id=>card(id).fr);return l.length?`The learner is currently learning these words: ${l.join(', ')}. When one fits the scene naturally, use it or ask something that invites it. Never force them.`:''};
 
 /* ---- answer checking ---- */
 const norm=s=>String(s).toLowerCase().replace(/œ/g,'oe').replace(/[’‘'`´-]/g,' ').replace(/[.,!?;:«»"“”…()/]/g,' ').replace(/\s+/g,' ').trim();
