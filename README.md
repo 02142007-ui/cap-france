@@ -7,6 +7,9 @@ It is a static page with no server and no build step. Each person connects their
 - `content.js`: sentences, grammar topics, drills and situations. Only append sentences and drills, because saved progress refers to their position.
 - `vocab.js`: vocabulary lessons (words, sentences, dialogues, role plays). Word ids are saved with progress, so never rename or reuse one.
 - `grammar-more.js`, `vocab-more.js`: more of the same, plus the sentences to correct.
+- `grammar-b2.js`, `vocab-b2.js`: the B2 level, more situations and lessons. Load after the files above.
+- `reads.js`: texts with questions, and the writing tasks. Order matters: progress is counted by position, so only append.
+- `france.js`: guides for settling in France, with official links. Rules checked December 2026.
 - `core.js`: progress, scheduling, answer checking, microphone and voice.
 - `app.js`: the screens.
 - `dict.js`: French definitions from the French Wiktionary (CC BY-SA).

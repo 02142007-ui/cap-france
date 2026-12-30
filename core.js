@@ -54,7 +54,7 @@ function restore(text){let b;try{b=JSON.parse(text)}catch{}if(b?.capfrance!==1)r
 
 /* ---- cards and scheduling ---- */
 const card=id=>{const b=BUILTIN[id]||WORDS[id],s=P.cards[id];return b||(s?.own&&{id,level:'mine',topic:s.own.topic,...s.own})||null};
-const LV=['A1','A2','B1'];
+const LV=['A1','A2','B1','B2'];
 const due=()=>Object.keys(P.cards).filter(id=>card(id)&&P.cards[id].d<=day()).sort((a,b)=>P.cards[a].d<P.cards[b].d?-1:1);
 const fresh=()=>{const from=LV.indexOf(P.profile.level||'A1');return Object.values(BUILTIN).filter(c=>!P.cards[c.id]&&LV.indexOf(c.level)>=from).sort((a,b)=>LV.indexOf(a.level)-LV.indexOf(b.level)||a.order-b.order)};
 function schedule(id,grade){change('cards',id,c=>{const e=c.e||2.5,i=c.i||0;c.r=(c.r||0)+1;

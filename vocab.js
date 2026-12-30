@@ -458,8 +458,9 @@ B: Si, mais je veux des {preuves}. La {recherche}, c'est long. | I do, but I wan
 @ Sami, a curious but sceptical science student, uses tu | Explain an invention or discovery you find interesting and answer his doubts. | Toi qui aimes la technique, c'est quoi pour toi l'invention la plus importante des dernières années ?
 `);
 meca.push(...parse('meca',M.meca));monde.push(...parse('monde',M.monde));
-// taken in turn, so that all three themes move forward, easier lessons first
-{const by=l=>l.slice().sort((a,b)=>a.level<b.level?-1:a.level>b.level?1:0),L=[meca,vie,monde].map(by);window.UNITS=[];for(let i=0;i<Math.max(...L.map(l=>l.length));i++)for(const l of L)if(l[i])UNITS.push(l[i])}
-window.UNIT_KINDS={vie:'Life in France',meca:'Mechanical engineering',monde:'General knowledge'};
+const N=window.MORE2,parler=parse('parler',N.parler);vie.push(...parse('vie',N.vie));meca.push(...parse('meca',N.meca));monde.push(...parse('monde',N.monde));
+// taken in turn, so that all the themes move forward, easier lessons first
+{const by=l=>l.slice().sort((a,b)=>a.level<b.level?-1:a.level>b.level?1:0),L=[parler,vie,meca,monde].map(by);window.UNITS=[];for(let i=0;i<Math.max(...L.map(l=>l.length));i++)for(const l of L)if(l[i])UNITS.push(l[i])}
+window.UNIT_KINDS={vie:'Life in France',parler:'Talk like the French',meca:'Mechanical engineering',monde:'General knowledge'};
 for(const u of UNITS)SCENES.push({id:'u-'+u.id,gone:1,level:u.level,title:u.title,role:u.act[0],goal:u.act[1],open:u.act[2]});
 }
