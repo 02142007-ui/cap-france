@@ -48,7 +48,7 @@ function restore(text){let b;try{b=JSON.parse(text)}catch{}if(b?.capfrance!==1)r
   Store.pasting=true;const num=v=>Number.isFinite(+v)?+v:0,isDay=s=>/^\d{4}-\d\d-\d\d$/.test(s),str=v=>String(v??'').slice(0,2000);let n=0;
   for(const [id,c] of Object.entries(b.cards||{})){if(!/^[\w-]{1,60}$/.test(id)||!c||!isDay(c.d)||!(BUILTIN[id]||WORDS[id]||c.own?.fr)||(P.cards[id]?.r||0)>num(c.r))continue;
     const v={d:c.d,i:num(c.i),e:num(c.e)||2.5,r:num(c.r),l:num(c.l),...(c.s?{s:num(c.s)}:{}),...(Array.isArray(c.x)?{x:goodCtx(c.x).slice(-6)}:{}),...(c.own&&!BUILTIN[id]&&!WORDS[id]?{own:{...(Array.isArray(c.own.ctx)?{ctx:goodCtx(c.own.ctx).slice(0,6)}:{}),fr:str(c.own.fr),en:str(c.own.en),es:str(c.own.es),note:str(c.own.note),topic:str(c.own.topic)}}:{})};change('cards',id,()=>v);n++}
-  const most=(kind,id,x)=>change(kind,id,o=>{for(const k in x)if(/^\w{1,12}$/.test(k))o[k]=Math.max(num(o[k]),num(x[k]));return o});
+  const most=(kind,id,x)=>change(kind,id,o=>{for(const k in x)if(/^\w{1,24}$/.test(k))o[k]=Math.max(num(o[k]),num(x[k]));return o});
   for(const [d,x] of Object.entries(b.days||{}))if(isDay(d))most('days',d,x);for(const [t,x] of Object.entries(b.topics||{}))if(topic(t))most('topics',t,x);
   const p=b.profile||{};setProfile({...(LV.includes(p.level)?{level:p.level}:{}),...(LEN[p.minutes]?{minutes:p.minutes}:{}),...(isDay(p.target)?{target:p.target}:{}),...(['both','en','es'].includes(p.hint)?{hint:p.hint}:{})});Store.pasting=false;Store.pasted?.();return n}
 
@@ -112,7 +112,8 @@ function buildLesson(u){const W=u.words,shape=Math.max(0,window.UNITS.indexOf(u)
 const wordOf=(u,f)=>u.words.find(w=>w.ctx.some(c=>bare(gapOf(c.s))===bare(f)))||u.words.find(w=>brace(f,w.fr))||u.words.find(w=>bare(f).startsWith(bare(headword(w.fr)).slice(0,3)));
 const lineWord=(u,l)=>wordOf(u,gapOf(l.s));
 const learnt=u=>u.words.filter(w=>P.cards[w.id]).length;
-const nextUnit=()=>window.UNITS.find(u=>learnt(u)<u.words.length);
+const chaptersFrom=()=>{const i=LV.indexOf(P.profile.level||'A2');return[...window.PATH.filter(c=>LV.indexOf(c.level)>=i),...window.PATH.filter(c=>LV.indexOf(c.level)<i)]};
+const nextUnit=()=>{for(const c of chaptersFrom())for(const [k,id] of c.steps)if(k==='u'){const u=window.UNITS.find(u=>u.id===id);if(learnt(u)<u.words.length)return u}};
 const shuffle=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 // words in progress, for the conversation partner to bring back in
 const inPlay=()=>{const l=Object.keys(P.cards).filter(isWord).sort((a,b)=>(P.cards[a].i||0)-(P.cards[b].i||0)).slice(0,8).map(id=>card(id).fr);return l.length?`The learner is currently learning these words: ${l.join(', ')}. When one fits the scene naturally, use it or ask something that invites it. Never force them.`:''};
@@ -130,15 +131,21 @@ function marked(ans,target){ // target words the answer missed, by longest commo
 
 /* ---- voice out ---- */
 const Voice={tts:null,sys:null,speaking:false,onstate(){}};
-const sysVoice=()=>{try{return speechSynthesis.getVoices().find(v=>/^fr/i.test(v.lang))}catch{}};
-try{speechSynthesis.onvoiceschanged=()=>Voice.sys=sysVoice();Voice.sys=sysVoice()}catch{}
+// French from France first, then other European French; Canadian only when chosen. Android writes fr_FR.
+const region=v=>/^fr(?:[-_]([a-z]{2}))?/i.exec(v.lang)?.[1]?.toUpperCase()||'';
+Voice.list=()=>{try{const seen=new Set(),rank=v=>({FR:0,'':1,BE:2,CH:2,LU:2}[region(v)]??3)*10-(/natural|neural|premium|enhanced|siri/i.test(v.name)?3:/google|online/i.test(v.name)?2:0);
+  return speechSynthesis.getVoices().filter(v=>/^fr([-_]|$)/i.test(v.lang)).sort((a,b)=>rank(a)-rank(b)).filter(v=>!seen.has(v.voiceURI)&&seen.add(v.voiceURI)).map(v=>Object.assign(v,{region:region(v)}))}catch{return[]}};
+// the voice belongs to the device, so this choice is not synced
+Voice.pick={get(){try{return localStorage.getItem('capfr.voice')||''}catch{return''}},set(id){try{localStorage.setItem('capfr.voice',id)}catch{}Voice.sys=sysVoice()}};
+const sysVoice=()=>{const l=Voice.list();return l.find(v=>v.voiceURI===Voice.pick.get())||l[0]};
+try{speechSynthesis.onvoiceschanged=()=>{Voice.sys=sysVoice();if(Store.mode!=="loading")Store.onchange()};Voice.sys=sysVoice()}catch{}
 Voice.can=()=>!Voice.off&&!!(Voice.tts||Voice.sys);
 Voice.stop=()=>{if(Voice.clip){const a=Voice.clip;Voice.clip=null;a.pause()}try{Voice.tts?.stop()}catch{}try{speechSynthesis.cancel()}catch{}};
 // resolves once the words have been heard (or stopped); false when nothing could be said
 Voice.say=async(text,slow)=>{const rate=Math.max(.7,(P.profile.rate||.9)*(slow?.78:1));Voice.stop();
   if(Voice.off)return false;
   if(Voice.tts){try{await Voice.tts.speak(text.slice(0,2000),{language:'fr',rate});return true}catch(e){if(e?.code==='stopped')return true;if(e?.code==='not_granted'){Voice.off=true;return false}if(!Voice.sys)return false}}
-  if(Voice.sys)return new Promise(done=>{const u=new SpeechSynthesisUtterance(text);u.voice=Voice.sys;u.lang=Voice.sys.lang;u.rate=rate;u.onend=u.onerror=()=>done(true);speechSynthesis.speak(u);setTimeout(()=>done(true),3000+text.length*130)});
+  if(Voice.sys)return new Promise(done=>{const u=new SpeechSynthesisUtterance(text);const own=Voice.sys.voiceURI&&(Voice.sys.region!=='CA'||Voice.pick.get()===Voice.sys.voiceURI);if(own)u.voice=Voice.sys;u.lang=own?Voice.sys.lang.replace('_','-'):'fr-FR';u.rate=rate;u.onend=u.onerror=()=>done(true);speechSynthesis.speak(u);setTimeout(()=>done(true),3000+text.length*130)});
   return false};
 
 /* a recording of a real speaker, or the French voice when it can't be played */

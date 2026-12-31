@@ -43,14 +43,18 @@ window.claude={use:async n=>n==='sample'&&G.key?sample:null};
 const WORKLET=`registerProcessor('cap',class extends AudioWorkletProcessor{constructor(){super();this.b=[];this.n=0}process(i){const x=i[0][0];if(x){this.b.push(x.slice());this.n+=x.length;if(this.n>=2048){const o=new Float32Array(this.n);let k=0;for(const a of this.b){o.set(a,k);k+=a.length}this.b=[];this.n=0;this.port.postMessage(o,[o.buffer])}}return true}})`;
 const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
 function pcm16(f,rate){const k=rate/16000,n=Math.floor(f.length/k),o=new DataView(new ArrayBuffer(n*2));for(let i=0;i<n;i++){const a=Math.floor(i*k),b=Math.max(a+1,Math.floor((i+1)*k));let s=0;for(let j=a;j<b;j++)s+=f[j]||0;s=Math.max(-1,Math.min(1,s/(b-a)));o.setInt16(i*2,s*32767,true)}return o.buffer}
+const phone=/Android|iPhone|iPad/i.test(navigator.userAgent);G.phone=phone;
+G.loud=()=>phone&&store.get('sound')!=='call';G.setLoud=v=>store.set('sound',v);
 G.Call=class{
-  constructor(brief,first,wait,on){Object.assign(this,{brief,first,wait,on,turns:[],muted:false,srcs:new Set(),next:0,mi:0,tries:0,handle:null,ready:false,over:false,t0:Date.now()})}
+  constructor(brief,first,wait,on){Object.assign(this,{brief,first,wait,on,turns:[],muted:false,srcs:new Set(),next:0,mi:0,tries:0,handle:null,ready:false,over:false,deaf:0,skip:false,gen:false,t0:Date.now()})}
   async start(){const me=this;me.on.state('connecting');
-    try{me.ctx=new AudioContext();me.ctx.resume();me.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(me.over)return me.free();
+    me.loud=G.loud();
+    // Echo cancelling makes a phone switch to its quiet call mode. Without it the sound stays at media volume, and the microphone waits while the partner speaks.
+    try{me.ctx=new AudioContext();me.ctx.resume();me.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:!me.loud,noiseSuppression:true,autoGainControl:true}});if(me.over)return me.free();
       await me.ctx.audioWorklet.addModule(location.protocol==='file:'?'data:text/javascript,'+encodeURIComponent(WORKLET):'worklet.js');
       navigator.wakeLock?.request('screen').then(l=>me.over?l.release():me.lock=l).catch(()=>{});
       if(me.over)return;const src=me.ctx.createMediaStreamSource(me.stream),w=new AudioWorkletNode(me.ctx,'cap',{numberOfOutputs:0});src.connect(w);
-      w.port.onmessage=({data})=>{if(me.over)return;if(!me.muted&&!me.srcs.size){let p=0;for(const x of data)p+=x*x;me.on.level(Math.min(1,Math.sqrt(p/data.length)*7))}
+      w.port.onmessage=({data})=>{if(me.over)return;if(me.loud&&(me.srcs.size||performance.now()<me.deaf))data=new Float32Array(data.length);if(!me.muted&&!me.srcs.size){let p=0;for(const x of data)p+=x*x;me.on.level(Math.min(1,Math.sqrt(p/data.length)*7))}
         if(me.ready&&!me.muted&&me.ws.readyState===1)me.send({audio:{data:b64(pcm16(data,me.ctx.sampleRate)),mimeType:'audio/pcm;rate=16000'}})};
       await G.find();if(!G.live.length)throw Error('Google offers this key no live voice model.');if(!me.over)me.open()}
     catch(e){me.stop(e.name==='NotAllowedError'?'The microphone is blocked. Allow it from the icon beside the address bar, then try again.':e.name==='NotFoundError'?'No microphone was found.':e.code==='bad_key'?'Google didn\'t accept your key. Connect a new one under Progress.':e.message||'The call could not start.')}}
@@ -66,13 +70,15 @@ G.Call=class{
     if(m.setupComplete){const back=me.handle&&me.turns.length;me.ready=true;me.rest();if(!back)me.send({text:me.first})}
     if(m.sessionResumptionUpdate?.resumable&&m.sessionResumptionUpdate.newHandle){me.handle=m.sessionResumptionUpdate.newHandle;me.tries=0}
     if(m.goAway&&me.handle){const old=me.ws;me.open();old.close()}
-    const s=m.serverContent;if(!s)return;if(s.interrupted)me.hush();
+    const s=m.serverContent;if(!s)return;if(s.interrupted){me.skip=false;me.hush()}if(s.modelTurn)me.gen=true;if(s.generationComplete||s.turnComplete||s.interrupted)me.gen=false;if(s.turnComplete)me.skip=false;
     if(s.inputTranscription?.text)me.add('me',s.inputTranscription.text);
-    for(const p of s.modelTurn?.parts||[])if(p.inlineData?.data)me.play(p.inlineData);
+    for(const p of s.modelTurn?.parts||[])if(p.inlineData?.data&&!me.skip)me.play(p.inlineData);
     if(s.outputTranscription?.text)me.add('them',s.outputTranscription.text);if(s.turnComplete)me.fresh=true}
   add(who,text){let t=this.turns.at(-1);if(!t||t.who!==who||(who==='them'&&this.fresh))this.turns.push(t={who,text:''});if(who==='them')this.fresh=false;t.text+=text;this.on.text(this.turns)}
   play({data,mimeType}){const me=this,r=+(/rate=(\d+)/.exec(mimeType||'')?.[1]||24000),b=Uint8Array.from(atob(data),x=>x.charCodeAt(0)),v=new DataView(b.buffer),n=b.length>>1;if(!n)return;const buf=me.ctx.createBuffer(1,n,r),ch=buf.getChannelData(0);let p=0;for(let i=0;i<n;i++){ch[i]=v.getInt16(i*2,true)/32768;p+=ch[i]**2}
-    const s=me.ctx.createBufferSource();s.buffer=buf;s.connect(me.ctx.destination);me.next=Math.max(me.next,me.ctx.currentTime+.05);s.start(me.next);me.next+=buf.duration;me.srcs.add(s);me.on.state('speaking');me.on.level(Math.min(1,Math.sqrt(p/n)*5));s.onended=()=>{me.srcs.delete(s);if(!me.srcs.size&&!me.over)me.rest()}}
+    const s=me.ctx.createBufferSource();s.buffer=buf;s.connect(me.ctx.destination);me.next=Math.max(me.next,me.ctx.currentTime+.05);s.start(me.next);me.next+=buf.duration;me.srcs.add(s);me.on.state('speaking');me.on.level(Math.min(1,Math.sqrt(p/n)*5));s.onended=()=>{me.srcs.delete(s);if(!me.srcs.size)me.deaf=performance.now()+300+1000*(me.ctx.outputLatency||0);if(!me.srcs.size&&!me.over)me.rest()}}
+  // a tap on the circle: stop listening to this answer, the learner takes over
+  cut(){if(!this.srcs.size)return;this.skip=!!this.gen;this.deaf=0;this.hush()}
   hush(){for(const s of this.srcs){s.onended=null;try{s.stop()}catch{}}this.srcs.clear();this.next=0;if(!this.over)this.rest()}
   rest(){if(this.ready)this.on.state(this.muted?'muted':'listening')}
   mute(){this.muted=!this.muted;this.stream?.getTracks().forEach(t=>t.enabled=!this.muted);if(this.muted&&this.ready)this.send({audioStreamEnd:true});if(!this.srcs.size)this.rest();return this.muted}

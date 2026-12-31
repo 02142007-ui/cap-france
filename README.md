@@ -9,6 +9,7 @@ It is a static page with no server and no build step. Each person connects their
 - `grammar-more.js`, `vocab-more.js`: more of the same, plus the sentences to correct.
 - `grammar-b2.js`, `vocab-b2.js`: the B2 level, more situations and lessons. Load after the files above.
 - `reads.js`: texts with questions, and the writing tasks. Order matters: progress is counted by position, so only append.
+- `path.js`: levels, chapters and the order of the steps on My path. Every lesson, topic, situation, text and writing task belongs to one chapter.
 - `france.js`: guides for settling in France, with official links. Rules checked December 2026.
 - `core.js`: progress, scheduling, answer checking, microphone and voice.
 - `app.js`: the screens.
